@@ -9,7 +9,7 @@ import type {
   Module,
   Quiz,
   User,
-} from "./types";
+} from "../lib/types";
 
 // Public-domain sample videos (Blender open movies). Admins replace these
 // with the institute's own unlisted YouTube IDs in the course builder.

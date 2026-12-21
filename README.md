@@ -1,26 +1,44 @@
-# AIMMS LMS — Frontend
+# AIMMS LMS
 
-Learning management system frontend for **Abaseen Institute of Medical & Modern Sciences, Islamabad**.
-Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · lucide-react · sonner. English only.
+Learning management system for **Abaseen Institute of Medical & Modern Sciences, Islamabad**.
+Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · MySQL / MariaDB · lucide-react · sonner. English only.
 Branding (crest, palette, fonts) follows aimms.edu.pk.
 
-> Frontend only. All data comes from `lib/mock-data.ts` through `lib/api.ts`, persisted in the browser's
-> localStorage so the demo feels real. Use **Reset demo data** (↺ in the top bar, dev mode) to start fresh.
+The pages are client components that call Route Handlers under `app/api`; those talk to MySQL.
+Sessions are a signed, httpOnly cookie. Quizzes are graded on the server.
 
-## Run it
+## Run it locally
 
-Requires Node.js 20.9 or newer.
+Requires Node.js 20.9+ and a MySQL 8 or MariaDB 10.6+ database.
 
 ```bash
 npm install
+cp .env.example .env.local   # then fill in the DB_* values and AUTH_SECRET
+npm run db:migrate           # create the tables (safe to re-run)
+npm run db:seed              # load the demo data (6 courses, 8 students, 13 enrollments, 2 quizzes, 3 certificates)
 npm run dev
 ```
 
-Open http://localhost:3000 → **Continue as Student** or **Continue as Admin**.
-Any seeded account also signs in with password `aimms123` (e.g. `ahmed.raza@gmail.com`, `admin@aimms.edu.pk`).
+No MySQL installed? Run one in Docker:
 
-In dev mode a **Preview as Student / Admin** switcher sits in the top bar. To show it in a production
-build too, set `NEXT_PUBLIC_DEMO=1`.
+```bash
+docker run -d --name aimms-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root \
+  -e MYSQL_DATABASE=aimms_lms -e MYSQL_USER=aimms -e MYSQL_PASSWORD=aimmspw mysql:8.4
+```
+
+(With MySQL 8 and no SSL, also set `DB_ALLOW_PUBLIC_KEY_RETRIEVAL=1` in `.env.local`.)
+
+Open http://localhost:3000 → **Continue as Student** or **Continue as Admin**.
+Every seeded account signs in with password `aimms123` (e.g. `ahmed.raza@gmail.com`, `admin@aimms.edu.pk`).
+In development a **Preview as Student / Admin** switcher and a **Reset demo data** button (↺) sit in the top bar.
+
+### Database commands
+
+| Command | What it does |
+|---|---|
+| `npm run db:migrate` | Creates any missing tables from `db/schema.sql`. Never deletes data. |
+| `npm run db:seed` | **Deletes everything** and loads the demo data. Refuses if real (non-demo) users exist; add `-- --force` to override. |
+| `npm run db:admin -- <email> <password> [name]` | Creates an admin account, or resets an existing account's password and makes it admin. |
 
 ## Pages
 
@@ -32,6 +50,40 @@ build too, set `NEXT_PUBLIC_DEMO=1`.
 | | `/quiz/[quizId]` | `/admin/students` |
 | | `/certificates`, `/certificates/[id]` (print → PDF) | `/admin/enrollments`, `/admin/certificates` |
 
+## Deploying to Hostinger
+
+Needs a plan that runs **Node.js apps** (check hPanel for "Node.js" / "Web apps"); plain PHP shared hosting can't run Next.js.
+
+1. **Database.** hPanel → Databases → create a MySQL database and user. Open phpMyAdmin and import
+   `db/schema.sql` (or run `npm run db:migrate` with the production DB_* values).
+2. **First admin.** From a machine that can reach the database (Hostinger SSH, or your PC with Remote MySQL
+   enabled for your IP): `npm run db:admin -- you@aimms.edu.pk 'a-strong-password' "Your Name"`.
+   Don't run `db:seed` on the live database.
+3. **Environment variables** (hPanel → Node.js app → environment): `DB_HOST`, `DB_PORT`, `DB_USER`,
+   `DB_PASSWORD`, `DB_NAME`, `AUTH_SECRET` (32+ random characters; see `.env.example`), optionally `DB_POOL_SIZE`.
+   Leave `NEXT_PUBLIC_DEMO` unset: in production it would let anyone sign in as admin and wipe the data.
+4. **Build and start.** Build command `npm run build`, start command `npm start` (Node 20.9+).
+   The build produces a self-contained server in `.next/standalone` and copies `public/` and the static assets
+   into it; `npm start` runs `node .next/standalone/server.js` (it honours `PORT` and `HOSTNAME`).
+5. Serve the site over **HTTPS**: in production the session cookie is `Secure` and browsers won't send it over HTTP.
+
+## API
+
+All under `/api`. Admin routes return 403 for students; student routes return 401 without a session.
+
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /me`, `POST /auth/demo` (dev/demo only) |
+| Courses (admin) | `GET/POST /courses`, `GET/PATCH/DELETE /courses/{id}`, `POST /courses/{id}/modules` |
+| Builder (admin) | `PATCH/DELETE /modules/{id}`, `POST /modules/{id}/move`, `POST /modules/{id}/lessons`, `PATCH/DELETE /lessons/{id}`, `POST /lessons/{id}/move` |
+| Student | `GET /me/enrollments`, `/me/continue`, `/me/stats`, `/me/progress`, `/me/certificates`, `GET /courses/slug/{slug}`, `POST /me/lessons/{id}/complete`, `POST /me/courses/{id}/last-lesson` |
+| Quizzes | `GET /quizzes` (admin), `GET /quizzes/{id}` (no answers), `POST /quizzes/{id}/attempts` (graded server-side) |
+| Certificates | `GET /certificates` (admin), `GET /certificates/{id}` (owner or admin), `GET /verify?number=&cnic=` (public) |
+| Admin | `GET/POST /admin/students`, `GET/POST /admin/enrollments`, `GET /admin/stats` |
+| Dev | `POST /dev/reset` (dev/demo only) |
+
+Errors are `{ "error": "<code>" }` with a matching HTTP status (e.g. `409 slug_taken`, `409 email_taken`, `409 already_enrolled`).
+
 ## Structure
 
 ```
@@ -39,32 +91,35 @@ app/
   (student)/  layout = AppShell role="student"
   (admin)/    layout = AppShell role="admin"
   login/  verify/
+  api/        Route Handlers (one folder per endpoint)
 components/
   ui/ (Button, Card, Badge, Field, Input, Select, Dialog, Skeleton, PageHeader)
   layout/Sidebar.tsx (AppShell: desktop sidebar + mobile bottom nav, role guard)
   admin/ (CourseForm, LessonForm, StudentForms)
   CourseCard, CourseThumb, ProgressBar, LessonRow, StatCard, DataTable, EmptyState, SearchInput, Logo
 lib/
-  types.ts        ← API contract (mirror these in FastAPI Pydantic models)
-  mock-data.ts    ← 6 courses, 8 students, 13 enrollments, 2 quizzes, 3 certificates
-  api.ts          ← every data call; each function notes its future REST endpoint
-  hooks.ts        ← useQuery (refetches live when data changes), useCourseProgress
+  types.ts        ← API contract shared by pages and server
+  api.ts          ← browser-side: one fetch wrapper per endpoint
+  hooks.ts        ← useQuery (refetches after any write), useCourseProgress
   auth-context.tsx, i18n.tsx (English UI strings), utils.ts
+  server/         ← server-only: db pool, auth/session, validation, data access
+db/
+  schema.sql      ← tables (MySQL 8 / MariaDB 10.6+)
+  seed-data.ts, seed.ts, config.ts
+scripts/
+  db.ts (migrate / seed / admin), postbuild.mjs
 ```
 
-## How "live" progress works
+## Data rules worth knowing
 
-`api.ts` keeps a store and notifies subscribers on every write. `useQuery` re-runs on each change, so marking a
-lesson complete (or passing a quiz) instantly updates the player sidebar, course page, dashboard and admin
-tables. Completing every lesson in a course auto-issues a certificate (`AIMMS-YYYY-NNNN`).
-
-## Moving to the FastAPI backend
-
-Replace function bodies in `lib/api.ts` one at a time with `fetch()` calls to the endpoint in each comment.
-Keep the signatures. Then:
-- `auth-context.tsx`: store the JWT from `POST /auth/login`, load the user from `GET /me`.
-- `hooks.ts`: drop `subscribe` (or switch to TanStack Query and invalidate after mutations).
-- `GET /quizzes/{id}` must **not** return `correctIndex`; grade server-side in `POST /quizzes/{id}/attempts`.
+- **Progress** is counted from completed lessons on every read, so it stays right when lessons are added or removed.
+- **Certificates** are issued automatically when the last lesson is completed. Numbers are `AIMMS-YYYY-NNNN`,
+  restart at 0001 each year and are never reused. A certificate keeps the student name, CNIC and course title as
+  issued, so it still verifies after the course or student is deleted.
+- **Quizzes**: students never receive the answer key until they submit; passing completes the quiz lesson.
+  Quiz lessons can't be ticked off by hand.
+- **Draft courses** are hidden from students, even enrolled ones.
+- Students who aren't enrolled in a course see only its outline (no videos, handouts or quizzes).
 
 ## Notes
 - Sample videos are public-domain Blender films; replace them with AIMMS's unlisted YouTube IDs in the course builder.

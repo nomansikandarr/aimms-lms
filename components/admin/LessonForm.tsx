@@ -119,7 +119,7 @@ export function LessonForm({
           {({ id, describedBy, invalid }) => (
             <Select id={id} value={v.quizId} onChange={(e) => set("quizId", e.target.value)} aria-describedby={describedBy} invalid={invalid}>
               <option value="">{t("b.selectQuiz")}</option>
-              {quizzes.data?.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+              {quizzes.data?.filter((q) => q.courseId === courseId).map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
             </Select>
           )}
         </Field>

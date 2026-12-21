@@ -8,9 +8,16 @@ import { useI18n } from "@/lib/i18n";
 import { CNIC, EMAIL, PK_PHONE } from "@/lib/utils";
 import { Button, Field, Input, Select } from "../ui";
 
+/** Readable random starting password (no look-alike characters). */
+function newPassword() {
+  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
+
 export function AddStudentForm({ onDone }: { onDone: (id: string) => void }) {
   const { t } = useI18n();
-  const [v, setV] = useState({ name: "", email: "", phone: "", cnic: "", city: "" });
+  const [v, setV] = useState(() => ({ name: "", email: "", phone: "", cnic: "", city: "", password: newPassword() }));
   const [errors, setErrors] = useState<Partial<Record<keyof typeof v, string>>>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof v, val: string) => (setV((p) => ({ ...p, [k]: val })), setErrors((e) => ({ ...e, [k]: undefined })));
@@ -24,6 +31,7 @@ export function AddStudentForm({ onDone }: { onDone: (id: string) => void }) {
     if (!v.phone.trim()) e.phone = t("common.required");
     else if (!PK_PHONE.test(v.phone.trim())) e.phone = t("st.phoneInvalid");
     if (v.cnic.trim() && !CNIC.test(v.cnic.trim())) e.cnic = t("verify.cnicError");
+    if (v.password.length < 8) e.password = t("st.fPasswordInvalid");
     setErrors(e);
     if (Object.keys(e).length) return;
     setBusy(true);
@@ -34,6 +42,7 @@ export function AddStudentForm({ onDone }: { onDone: (id: string) => void }) {
         phone: v.phone.trim(),
         cnic: v.cnic.trim() || undefined,
         city: v.city.trim() || undefined,
+        password: v.password,
       });
       toast.success(t("st.added"));
       onDone(u.id);
@@ -64,6 +73,11 @@ export function AddStudentForm({ onDone }: { onDone: (id: string) => void }) {
           {({ id }) => <Input id={id} value={v.city} onChange={(e) => set("city", e.target.value)} placeholder="Islamabad" />}
         </Field>
       </div>
+      <Field label={t("st.fPassword")} error={errors.password} hint={t("st.fPasswordHint")} required>
+        {({ id, describedBy, invalid }) => (
+          <Input id={id} autoComplete="new-password" spellCheck={false} className="font-mono" value={v.password} onChange={(e) => set("password", e.target.value)} aria-describedby={describedBy} invalid={invalid} />
+        )}
+      </Field>
       <div className="flex justify-end pt-2">
         <Button type="submit" disabled={busy}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}

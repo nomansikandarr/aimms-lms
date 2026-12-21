@@ -1,5 +1,5 @@
-// Shapes mirror the planned FastAPI / PostgreSQL schema.
-// IDs are strings (UUIDs in production), timestamps are ISO-8601 strings.
+// API contract between the pages and the Next.js route handlers (app/api), backed by MySQL (db/schema.sql).
+// IDs are strings (UUIDs for new records), timestamps are ISO-8601 strings in UTC.
 
 export type Role = "admin" | "student";
 
@@ -104,6 +104,16 @@ export interface Quiz {
   title: string;
   passPercent: number;
   questions: Question[];
+}
+
+/** A quiz as students receive it: no correct answers or explanations (grading is server-side). */
+export interface PublicQuiz extends Omit<Quiz, "questions"> {
+  questions: Omit<Question, "correctIndex" | "explanation">[];
+}
+
+/** Returned after submitting: the attempt plus the answer key for the review screen. */
+export interface QuizResult extends QuizAttempt {
+  review: { correctIndex: number; explanation?: string }[];
 }
 
 export interface QuizAttempt {

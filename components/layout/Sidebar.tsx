@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { homeFor, useAuth } from "@/lib/auth-context";
+import { DEMO_MODE, homeFor, useAuth } from "@/lib/auth-context";
 import { useI18n, type TKey } from "@/lib/i18n";
 import { resetDemoData } from "@/lib/api";
 import type { Role } from "@/lib/types";
@@ -47,8 +47,6 @@ const NAV: Record<Role, NavItem[]> = {
   ],
 };
 
-const IS_DEV = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_DEMO === "1";
-
 function useActive() {
   const path = usePathname();
   return (item: NavItem) =>
@@ -61,7 +59,7 @@ function RoleSwitcher() {
   const { user, loginAs } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
-  if (!IS_DEV || !user) return null;
+  if (!DEMO_MODE || !user) return null;
   return (
     <div className="flex items-center gap-1 rounded-lg border border-dashed border-gold-500/70 bg-gold-50 p-0.5 text-xs">
       <span className="hidden px-1.5 font-medium text-gold-700 lg:inline">{t("nav.devRole")}</span>
@@ -83,10 +81,12 @@ function RoleSwitcher() {
         </button>
       ))}
       <button
-        onClick={() => {
-          resetDemoData();
-          toast.success(t("nav.resetDemo"));
-        }}
+        onClick={() =>
+          resetDemoData().then(
+            () => toast.success(t("nav.resetDemo")),
+            () => toast.error(t("common.error")),
+          )
+        }
         className="rounded-md p-1 text-gold-700 hover:bg-white"
         title={t("nav.resetDemo")}
         aria-label={t("nav.resetDemo")}
@@ -121,8 +121,8 @@ export function AppShell({ role, children }: { role: Role; children: React.React
     );
   }
 
-  const signOut = () => {
-    logout();
+  const signOut = async () => {
+    await logout();
     router.replace("/login");
   };
 

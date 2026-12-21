@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GraduationCap, Loader2, ShieldCheck, UserCog } from "lucide-react";
-import { homeFor, useAuth } from "@/lib/auth-context";
+import { DEMO_MODE, homeFor, useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/lib/i18n";
 import { EMAIL } from "@/lib/utils";
 import { Button, Field, Input } from "@/components/ui";
@@ -43,8 +43,13 @@ export default function LoginPage() {
 
   async function demo(role: Role) {
     setBusy(role);
-    const u = await loginAs(role);
-    router.replace(homeFor(u.role));
+    try {
+      const u = await loginAs(role);
+      router.replace(homeFor(u.role));
+    } catch {
+      setErrors({ form: t("common.error") });
+      setBusy(null);
+    }
   }
 
   return (
@@ -98,6 +103,7 @@ export default function LoginPage() {
               </Button>
             </form>
 
+            {DEMO_MODE && (
             <div className="mt-8">
               <div className="flex items-center gap-3 text-xs font-medium uppercase tracking-wider text-muted">
                 <span className="h-px flex-1 bg-line" />
@@ -116,6 +122,7 @@ export default function LoginPage() {
               </div>
               <p className="mt-3 text-center text-xs text-muted">{t("login.demoHint")}</p>
             </div>
+            )}
 
             <Link href="/verify" className="mt-8 flex items-center justify-center gap-2 text-sm font-medium text-brand-700 hover:underline">
               <ShieldCheck className="h-4 w-4" aria-hidden />

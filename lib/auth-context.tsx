@@ -4,54 +4,54 @@ import * as api from "./api";
 import type { Role, User } from "./types";
 
 /**
- * Mock auth. Stores the signed-in user in localStorage.
- * Backend phase: store the JWT from POST /auth/login instead and load the user from GET /me.
+ * Session state for the browser. The real session is an httpOnly cookie set by
+ * /api/auth/login; on load we ask /api/me who is signed in.
  */
 interface AuthCtx {
   user: User | null;
-  ready: boolean; // false until localStorage has been read (avoid redirect flicker)
+  ready: boolean; // false until /api/me has answered (avoids redirect flicker)
   login: (email: string, password: string) => Promise<User>;
   loginAs: (role: Role) => Promise<User>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
-const KEY = "aimms-user";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (raw) setUser(JSON.parse(raw));
-    } catch {}
-    setReady(true);
+    let alive = true;
+    api.getMe().then((u) => {
+      if (!alive) return;
+      setUser(u);
+      setReady(true);
+    });
+    // Session expired or account removed mid-use: drop to signed-out (AppShell redirects to /login).
+    api.setUnauthorizedHandler(() => setUser(null));
+    return () => {
+      alive = false;
+      api.setUnauthorizedHandler(null);
+    };
   }, []);
-
-  const persist = (u: User | null) => {
-    setUser(u);
-    try {
-      if (u) window.localStorage.setItem(KEY, JSON.stringify(u));
-      else window.localStorage.removeItem(KEY);
-    } catch {}
-  };
 
   const login = useCallback(async (email: string, password: string) => {
     const u = await api.login(email, password);
-    persist(u);
+    setUser(u);
     return u;
   }, []);
 
   const loginAs = useCallback(async (role: Role) => {
     const u = await api.getDemoUser(role);
-    persist(u);
+    setUser(u);
     return u;
   }, []);
 
-  const logout = useCallback(() => persist(null), []);
+  const logout = useCallback(async () => {
+    await api.logout().catch(() => {});
+    setUser(null);
+  }, []);
 
   return <Ctx.Provider value={{ user, ready, login, loginAs, logout }}>{children}</Ctx.Provider>;
 }
@@ -63,3 +63,6 @@ export function useAuth() {
 }
 
 export const homeFor = (role: Role) => (role === "admin" ? "/admin" : "/dashboard");
+
+/** Dev "Continue as…" logins and data reset: shown in development, or with NEXT_PUBLIC_DEMO=1. */
+export const DEMO_MODE = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_DEMO === "1";

@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useQuery } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import type { Question, QuizAttempt } from "@/lib/types";
+import type { PublicQuiz, QuizResult } from "@/lib/types";
 import { Button, Card, LinkButton, Skeleton } from "@/components/ui";
 import { ProgressBar } from "@/components/ProgressBar";
 import { EmptyState } from "@/components/EmptyState";
@@ -19,7 +19,7 @@ function QuestionBlock({
   answer,
   onAnswer,
 }: {
-  q: Question;
+  q: PublicQuiz["questions"][number];
   n: number;
   answer: number | undefined;
   onAnswer: (i: number) => void;
@@ -67,7 +67,7 @@ export default function QuizPage() {
   const [answers, setAnswers] = useState<(number | undefined)[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<QuizAttempt | null>(null);
+  const [result, setResult] = useState<QuizResult | null>(null);
 
   if (quizQ.loading)
     return (
@@ -145,7 +145,8 @@ export default function QuizPage() {
           <h2 id="review-h" className="font-serif text-xl font-semibold text-brand-900">{t("quiz.review")}</h2>
           {quiz.questions.map((q, qi) => {
             const mine = result.answers[qi];
-            const ok = mine === q.correctIndex;
+            const { correctIndex, explanation } = result.review[qi];
+            const ok = mine === correctIndex;
             return (
               <Card key={q.id} className="p-4 sm:p-5">
                 <div className="flex gap-3">
@@ -155,8 +156,8 @@ export default function QuizPage() {
                     {!ok && (
                       <p className="text-sm text-red-800"><span className="font-medium">{t("quiz.yourAnswer")}:</span> {q.options[mine]}</p>
                     )}
-                    <p className="text-sm text-brand-700"><span className="font-medium">{t("quiz.correctAnswer")}:</span> {q.options[q.correctIndex]}</p>
-                    {q.explanation && <p className="rounded-lg bg-paper px-3 py-2 text-sm text-muted">{q.explanation}</p>}
+                    <p className="text-sm text-brand-700"><span className="font-medium">{t("quiz.correctAnswer")}:</span> {q.options[correctIndex]}</p>
+                    {explanation && <p className="rounded-lg bg-paper px-3 py-2 text-sm text-muted">{explanation}</p>}
                   </div>
                 </div>
               </Card>
