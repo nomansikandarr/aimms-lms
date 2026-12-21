@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+/* Palette and type follow aimms.edu.pk (Elementor globals: primary #0E3B26, deep #0A2A1B,
+   mid #164A31, sage #5E8A72, light #CFE0D5, mint #E6F2EA, gold #E2BE62, accent #7A5A12,
+   ivory #F7F3EA, card #FFFDF7, border #E6DFCF, muted #4F5868). */
+@theme {
+  --color-brand-50: #e6f2ea;
+  --color-brand-100: #cfe0d5;
+  --color-brand-200: #a3c2b0;
+  --color-brand-300: #5e8a72;
+  --color-brand-500: #2a5a40;
+  --color-brand-600: #1d5139;
+  --color-brand-700: #164a31;
+  --color-brand-800: #0e3b26;
+  --color-brand-900: #0a2a1b;
+  --color-brand-950: #061b11;
+
+  --color-gold-50: #fbf6e8;
+  --color-gold-100: #f5e8c4;
+  --color-gold-300: #ecd294;
+  --color-gold-400: #e6c676;
+  --color-gold-500: #e2be62;
+  --color-gold-600: #8f6b16;
+  --color-gold-700: #7a5a12;
+
+  --color-paper: #f7f3ea;
+  --color-card: #fffdf7;
+  --color-ink: #1c2420;
+  --color-muted: #4f5868;
+  --color-line: #e6dfcf;
+
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "DM Serif Display", Georgia, "Times New Roman", serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* DM Serif Display ships one weight (400); stop browsers faking bold for font-semibold/bold headings */
+.font-serif {
+  font-synthesis: none;
+  letter-spacing: 0.005em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold-500);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* subtle crest pattern used on course thumbnails & hero */
+.aimms-pattern {
+  background-color: var(--color-brand-800);
+  background-image:
+    radial-gradient(circle at 20% 20%, rgb(226 190 98 / 0.18) 0 2px, transparent 3px),
+    linear-gradient(135deg, rgb(255 255 255 / 0.04) 25%, transparent 25%, transparent 50%, rgb(255 255 255 / 0.04) 50%, rgb(255 255 255 / 0.04) 75%, transparent 75%);
+  background-size: 22px 22px, 28px 28px;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+}

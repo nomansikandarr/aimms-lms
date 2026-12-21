@@ -1,0 +1,6 @@
+# Keep binary assets byte-for-byte (no line-ending conversion)
+*.pdf  binary
+*.webp binary
+*.png  binary
+*.jpg  binary
+*.ico  binary
