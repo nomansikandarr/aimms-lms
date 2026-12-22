@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Award,
   BookOpen,
   ClipboardList,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   Library,
   LogOut,
@@ -22,7 +23,8 @@ import { resetDemoData } from "@/lib/api";
 import type { Role } from "@/lib/types";
 import { cn, initials } from "@/lib/utils";
 import { Logo } from "../Logo";
-import { Skeleton } from "../ui";
+import { Dialog, Skeleton } from "../ui";
+import { ChangePasswordForm } from "../ChangePasswordForm";
 
 interface NavItem {
   href: string;
@@ -103,6 +105,7 @@ export function AppShell({ role, children }: { role: Role; children: React.React
   const router = useRouter();
   const isActive = useActive();
   const items = NAV[role];
+  const [pwOpen, setPwOpen] = useState(false);
 
   useEffect(() => {
     if (!ready) return;
@@ -166,6 +169,9 @@ export function AppShell({ role, children }: { role: Role; children: React.React
               <p className="truncate text-sm font-medium text-white">{user.name}</p>
               <p className="truncate text-xs text-brand-100/70">{user.email}</p>
             </div>
+            <button onClick={() => setPwOpen(true)} className="rounded-md p-1.5 text-brand-100/80 hover:bg-white/10 hover:text-white" aria-label={t("pw.change")} title={t("pw.change")}>
+              <KeyRound className="h-4 w-4" />
+            </button>
             <button onClick={signOut} className="rounded-md p-1.5 text-brand-100/80 hover:bg-white/10 hover:text-white" aria-label={t("nav.logout")} title={t("nav.logout")}>
               <LogOut className="h-4 w-4" />
             </button>
@@ -182,6 +188,9 @@ export function AppShell({ role, children }: { role: Role; children: React.React
         <div className="hidden lg:block" />
         <div className="flex items-center gap-2">
           <RoleSwitcher />
+          <button onClick={() => setPwOpen(true)} className="rounded-lg p-2 text-brand-800 hover:bg-brand-50 lg:hidden" aria-label={t("pw.change")}>
+            <KeyRound className="h-4 w-4" />
+          </button>
           <button onClick={signOut} className="rounded-lg p-2 text-brand-800 hover:bg-brand-50 lg:hidden" aria-label={t("nav.logout")}>
             <LogOut className="h-4 w-4" />
           </button>
@@ -218,7 +227,10 @@ export function AppShell({ role, children }: { role: Role; children: React.React
           );
         })}
       </nav>
+
+      <Dialog open={pwOpen} onClose={() => setPwOpen(false)} title={t("pw.change")} description={user.email}>
+        {pwOpen && <ChangePasswordForm onDone={() => setPwOpen(false)} />}
+      </Dialog>
     </div>
   );
 }
-

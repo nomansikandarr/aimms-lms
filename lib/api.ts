@@ -21,6 +21,7 @@ import type {
   PublicQuiz,
   Quiz,
   QuizResult,
+  QuizSummary,
   StudentRow,
   StudentStats,
   User,
@@ -91,6 +92,9 @@ const getOrNull = <T>(path: string) =>
 export const login = (email: string, password: string) => http<User>("POST", "/auth/login", { email, password }, { silent: true });
 export const logout = () => http<void>("POST", "/auth/logout", undefined, { silent: true });
 export const getMe = () => getOrNull<User>("/me").catch(() => null);
+/** Change your own password; 400 wrong_password if the current one is wrong. */
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  http<void>("POST", "/me/password", { currentPassword, newPassword }, { silent: true });
 /** Dev / demo mode only. */
 export const getDemoUser = (role: "admin" | "student") => http<User>("POST", "/auth/demo", { role }, { silent: true });
 
@@ -156,10 +160,31 @@ export const getQuiz = (id: string) => getOrNull<PublicQuiz>(`/quizzes/${enc(id)
 export const getQuizzes = () => get<Pick<Quiz, "id" | "title" | "courseId">[]>("/quizzes");
 export const submitQuiz = (_userId: string, quizId: string, answers: number[]) => http<QuizResult>("POST", `/quizzes/${enc(quizId)}/attempts`, { answers });
 
+// ------------------------------------------------- quiz builder (admin)
+export interface QuestionInput {
+  text: string;
+  options: string[];
+  correctIndex: number;
+  explanation?: string;
+}
+export interface QuizInput {
+  title: string;
+  passPercent: number;
+  questions: QuestionInput[];
+}
+export const getCourseQuizzes = (courseId: string) => get<QuizSummary[]>(`/admin/quizzes?courseId=${enc(courseId)}`);
+/** The full quiz including the answer key. */
+export const getQuizForEdit = (id: string) => getOrNull<Quiz>(`/admin/quizzes/${enc(id)}`);
+export const createQuiz = (courseId: string, input: QuizInput) => http<Quiz>("POST", "/admin/quizzes", { courseId, ...input });
+export const updateQuiz = (id: string, input: QuizInput) => http<Quiz>("PATCH", `/admin/quizzes/${enc(id)}`, input);
+/** 409 quiz_in_use while a lesson uses it. */
+export const deleteQuiz = (id: string) => http<void>("DELETE", `/admin/quizzes/${enc(id)}`);
+
 // =========================================================== CERTIFICATES
 export const getMyCertificates = (_userId?: string) => get<CertificateRow[]>("/me/certificates");
 export const getCertificate = (id: string) => getOrNull<CertificateRow & { cnic?: string }>(`/certificates/${enc(id)}`);
 export const getAllCertificates = () => get<CertificateRow[]>("/certificates");
+export const setCertificateStatus = (id: string, status: "valid" | "revoked") => http<CertificateRow>("PATCH", `/certificates/${enc(id)}`, { status });
 export const verifyCertificate = (number: string, cnic?: string) =>
   get<VerifyResult>(`/verify?number=${enc(number.trim())}${cnic?.trim() ? `&cnic=${enc(cnic.trim())}` : ""}`);
 
@@ -176,7 +201,14 @@ export interface StudentInput {
 }
 
 export const createStudent = (input: StudentInput) => http<User>("POST", "/admin/students", input);
+export type StudentProfileInput = Omit<StudentInput, "password">;
+export const updateStudent = (id: string, input: StudentProfileInput) => http<User>("PATCH", `/admin/students/${enc(id)}`, input);
+/** Deletes the student's enrollments, progress and attempts; certificates stay valid. */
+export const deleteStudent = (id: string) => http<void>("DELETE", `/admin/students/${enc(id)}`);
+export const resetStudentPassword = (id: string, password: string) => http<void>("POST", `/admin/students/${enc(id)}/password`, { password }, { silent: true });
 export const enrollStudent = (userId: string, courseId: string) => http<Enrollment>("POST", "/admin/enrollments", { userId, courseId });
+/** Lesson progress is kept, so re-enrolling restores it. */
+export const unenroll = (enrollmentId: string) => http<void>("DELETE", `/admin/enrollments/${enc(enrollmentId)}`);
 export const getEnrollments = () => get<EnrollmentRow[]>("/admin/enrollments");
 export const getAdminStats = () => get<AdminStats>("/admin/stats");
 

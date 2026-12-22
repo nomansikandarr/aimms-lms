@@ -22,12 +22,28 @@ for (const f of [".env.local", ".env"]) {
   }
 }
 
+/** [table, column, column definition] for columns added to existing tables. Keep in step with db/schema.sql. */
+const ADDED_COLUMNS: [string, string, string][] = [
+  ["users", "session_version", "session_version INT NOT NULL DEFAULT 0 AFTER password_hash"],
+];
+
 async function main() {
   const [cmd, ...args] = process.argv.slice(2);
   const conn = await mysql.createConnection({ ...dbConfig(), multipleStatements: cmd === "migrate" });
   try {
     if (cmd === "migrate") {
       await conn.query(readFileSync(new URL("../db/schema.sql", import.meta.url), "utf8"));
+      // Columns added after a table first shipped (CREATE TABLE IF NOT EXISTS skips existing tables).
+      for (const [table, column, ddl] of ADDED_COLUMNS) {
+        const [has] = await conn.query<mysql.RowDataPacket[]>(
+          "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+          [table, column],
+        );
+        if (!has.length) {
+          await conn.query(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+          console.log(`Added ${table}.${column}.`);
+        }
+      }
       const [rows] = await conn.query<mysql.RowDataPacket[]>("SHOW TABLES");
       console.log(`Schema applied. ${rows.length} tables present.`);
     } else if (cmd === "seed") {
@@ -52,7 +68,7 @@ async function main() {
       const hash = await bcrypt.hash(password, 10);
       const [res] = await conn.query<mysql.ResultSetHeader>(
         `INSERT INTO users (id, name, email, phone, role, password_hash, created_at) VALUES (?, ?, ?, '', 'admin', ?, ?)
-         ON DUPLICATE KEY UPDATE role = 'admin', password_hash = VALUES(password_hash)`,
+         ON DUPLICATE KEY UPDATE role = 'admin', password_hash = VALUES(password_hash), session_version = session_version + 1`,
         [randomUUID(), name, email.trim().toLowerCase(), hash, new Date()],
       );
       console.log(res.affectedRows === 1 ? `Admin ${email} created.` : `Admin ${email} updated (password reset, role set to admin).`);

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GraduationCap, Loader2, ShieldCheck, UserCog } from "lucide-react";
+import { ApiError } from "@/lib/api";
 import { DEMO_MODE, homeFor, useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/lib/i18n";
 import { EMAIL } from "@/lib/utils";
@@ -18,6 +19,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
   const [busy, setBusy] = useState<null | "form" | Role>(null);
+  const [forgot, setForgot] = useState(false);
 
   useEffect(() => {
     if (ready && user) router.replace(homeFor(user.role));
@@ -35,8 +37,9 @@ export default function LoginPage() {
     try {
       const u = await login(email, password);
       router.replace(homeFor(u.role));
-    } catch {
-      setErrors({ form: t("login.invalid") });
+    } catch (err) {
+      const code = err instanceof ApiError ? err.message : "";
+      setErrors({ form: code === "too_many_attempts" ? t("login.tooMany") : code === "invalid_credentials" ? t("login.invalid") : t("common.error") });
       setBusy(null);
     }
   }
@@ -101,6 +104,12 @@ export default function LoginPage() {
                 {busy === "form" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {busy === "form" ? t("login.signingIn") : t("login.submit")}
               </Button>
+              <div>
+                <button type="button" onClick={() => setForgot((f) => !f)} aria-expanded={forgot} className="text-sm font-medium text-brand-700 hover:underline">
+                  {t("login.forgot")}
+                </button>
+                {forgot && <p className="mt-1.5 rounded-lg bg-paper px-3 py-2 text-sm text-muted">{t("login.forgotHelp")}</p>}
+              </div>
             </form>
 
             {DEMO_MODE && (

@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ClipboardList, Plus, SearchX } from "lucide-react";
-import { getEnrollments } from "@/lib/api";
+import { ClipboardList, Plus, SearchX, UserMinus } from "lucide-react";
+import { toast } from "sonner";
+import { getEnrollments, unenroll } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
@@ -32,6 +33,16 @@ export default function EnrollmentsPage() {
     );
   }, [data, q, status, course]);
   const filtered = q || status || course;
+
+  async function remove(r: EnrollmentRow) {
+    if (!window.confirm(`${r.studentName} — ${r.courseTitle}\n\n${t("en.confirmRemove")}`)) return;
+    try {
+      await unenroll(r.id);
+      toast.success(t("en.removed"));
+    } catch {
+      toast.error(t("common.error"));
+    }
+  }
 
   return (
     <>
@@ -73,6 +84,12 @@ export default function EnrollmentsPage() {
             <Badge tone={r.status === "completed" ? "gold" : "green"}>{t(r.status === "completed" ? "common.completed" : "common.active")}</Badge>
           ) },
           { key: "d", header: t("admin.enrolledOn"), cell: (r) => <span className="whitespace-nowrap text-sm text-muted">{formatDate(r.enrolledAt)}</span>, hideOnMobile: true },
+          { key: "act", header: t("common.actions"), className: "text-end", cell: (r) => (
+            <Button variant="ghost" size="icon" className="text-red-700 hover:bg-red-50" onClick={() => remove(r)}
+              aria-label={`${t("en.remove")}: ${r.studentName}, ${r.courseTitle}`} title={t("en.remove")}>
+              <UserMinus className="h-4 w-4" />
+            </Button>
+          ) },
         ]}
       />
       <Dialog open={open} onClose={() => setOpen(false)} title={t("st.enrollTitle")}>

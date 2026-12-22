@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError, createStudent, enrollStudent, getCourses, getStudents } from "@/lib/api";
+import { ApiError, createStudent, enrollStudent, getCourses, getStudents, resetStudentPassword, updateStudent } from "@/lib/api";
+import type { User } from "@/lib/types";
 import { useQuery } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 import { CNIC, EMAIL, PK_PHONE } from "@/lib/utils";
@@ -15,9 +16,17 @@ function newPassword() {
   return Array.from(bytes, (b) => chars[b % chars.length]).join("");
 }
 
-export function AddStudentForm({ onDone }: { onDone: (id: string) => void }) {
+/** Add a student (with a starting password), or edit an existing student's profile. */
+export function StudentForm({ student, onDone }: { student?: User; onDone: (id: string) => void }) {
   const { t } = useI18n();
-  const [v, setV] = useState(() => ({ name: "", email: "", phone: "", cnic: "", city: "", password: newPassword() }));
+  const [v, setV] = useState(() => ({
+    name: student?.name ?? "",
+    email: student?.email ?? "",
+    phone: student?.phone ?? "",
+    cnic: student?.cnic ?? "",
+    city: student?.city ?? "",
+    password: student ? "" : newPassword(),
+  }));
   const [errors, setErrors] = useState<Partial<Record<keyof typeof v, string>>>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof v, val: string) => (setV((p) => ({ ...p, [k]: val })), setErrors((e) => ({ ...e, [k]: undefined })));
@@ -31,20 +40,20 @@ export function AddStudentForm({ onDone }: { onDone: (id: string) => void }) {
     if (!v.phone.trim()) e.phone = t("common.required");
     else if (!PK_PHONE.test(v.phone.trim())) e.phone = t("st.phoneInvalid");
     if (v.cnic.trim() && !CNIC.test(v.cnic.trim())) e.cnic = t("verify.cnicError");
-    if (v.password.length < 8) e.password = t("st.fPasswordInvalid");
+    if (!student && v.password.length < 8) e.password = t("st.fPasswordInvalid");
     setErrors(e);
     if (Object.keys(e).length) return;
     setBusy(true);
+    const profile = {
+      name: v.name.trim(),
+      email: v.email.trim().toLowerCase(),
+      phone: v.phone.trim(),
+      cnic: v.cnic.trim() || undefined,
+      city: v.city.trim() || undefined,
+    };
     try {
-      const u = await createStudent({
-        name: v.name.trim(),
-        email: v.email.trim().toLowerCase(),
-        phone: v.phone.trim(),
-        cnic: v.cnic.trim() || undefined,
-        city: v.city.trim() || undefined,
-        password: v.password,
-      });
-      toast.success(t("st.added"));
+      const u = student ? await updateStudent(student.id, profile) : await createStudent({ ...profile, password: v.password });
+      toast.success(t(student ? "st.updated" : "st.added"));
       onDone(u.id);
     } catch (err) {
       if (err instanceof ApiError && err.message === "email_taken") setErrors({ email: t("st.emailTaken") });
@@ -73,15 +82,19 @@ export function AddStudentForm({ onDone }: { onDone: (id: string) => void }) {
           {({ id }) => <Input id={id} value={v.city} onChange={(e) => set("city", e.target.value)} placeholder="Islamabad" />}
         </Field>
       </div>
-      <Field label={t("st.fPassword")} error={errors.password} hint={t("st.fPasswordHint")} required>
-        {({ id, describedBy, invalid }) => (
-          <Input id={id} autoComplete="new-password" spellCheck={false} className="font-mono" value={v.password} onChange={(e) => set("password", e.target.value)} aria-describedby={describedBy} invalid={invalid} />
-        )}
-      </Field>
+      {student ? (
+        <p className="text-xs text-muted">{t("st.certNameNote")}</p>
+      ) : (
+        <Field label={t("st.fPassword")} error={errors.password} hint={t("st.fPasswordHint")} required>
+          {({ id, describedBy, invalid }) => (
+            <Input id={id} autoComplete="new-password" spellCheck={false} className="font-mono" value={v.password} onChange={(e) => set("password", e.target.value)} aria-describedby={describedBy} invalid={invalid} />
+          )}
+        </Field>
+      )}
       <div className="flex justify-end pt-2">
         <Button type="submit" disabled={busy}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          {busy ? t("common.saving") : t("st.add")}
+          {busy ? t("common.saving") : t(student ? "common.save" : "st.add")}
         </Button>
       </div>
     </form>
@@ -144,6 +157,46 @@ export function EnrollForm({ userId, onDone }: { userId?: string; onDone: () => 
         <Button type="submit" disabled={busy}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
           {busy ? t("common.saving") : t("st.enroll")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Admin sets a new password for a student (who is then signed out everywhere). */
+export function ResetPasswordForm({ userId, onDone }: { userId: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const [password, setPassword] = useState(newPassword);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (password.length < 8) return setError(t("st.fPasswordInvalid"));
+    setBusy(true);
+    try {
+      await resetStudentPassword(userId, password);
+      toast.success(t("st.pwReset"));
+      onDone();
+    } catch {
+      toast.error(t("common.error"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <Field label={t("st.fNewPassword")} error={error} hint={t("st.newPwHint")} required>
+        {({ id, describedBy, invalid }) => (
+          <Input id={id} autoComplete="new-password" spellCheck={false} className="font-mono" value={password}
+            onChange={(e) => (setPassword(e.target.value), setError(""))} aria-describedby={describedBy} invalid={invalid} />
+        )}
+      </Field>
+      <div className="flex justify-end pt-2">
+        <Button type="submit" disabled={busy}>
+          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          {busy ? t("common.saving") : t("st.resetPw")}
         </Button>
       </div>
     </form>

@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
-import { SearchX, UserPlus, Users, BookPlus } from "lucide-react";
-import { getStudents } from "@/lib/api";
+import { BookPlus, KeyRound, Pencil, SearchX, Trash2, UserPlus, Users } from "lucide-react";
+import { toast } from "sonner";
+import { deleteStudent, getStudents } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 import { initials } from "@/lib/utils";
@@ -11,7 +12,7 @@ import { DataTable } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { SearchInput } from "@/components/SearchInput";
 import { ProgressBar } from "@/components/ProgressBar";
-import { AddStudentForm, EnrollForm } from "@/components/admin/StudentForms";
+import { EnrollForm, ResetPasswordForm, StudentForm } from "@/components/admin/StudentForms";
 
 export default function StudentsPage() {
   const { t } = useI18n();
@@ -19,6 +20,18 @@ export default function StudentsPage() {
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [enrollFor, setEnrollFor] = useState<StudentRow | null>(null);
+  const [editing, setEditing] = useState<StudentRow | null>(null);
+  const [resetFor, setResetFor] = useState<StudentRow | null>(null);
+
+  async function remove(u: StudentRow) {
+    if (!window.confirm(`${u.name}\n\n${t("st.confirmDelete")}`)) return;
+    try {
+      await deleteStudent(u.id);
+      toast.success(t("st.deleted"));
+    } catch {
+      toast.error(t("common.error"));
+    }
+  }
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -66,13 +79,24 @@ export default function StudentsPage() {
             ) : <span className="text-sm text-muted">{t("st.noCourses")}</span> },
           { key: "progress", header: t("common.progress"), cell: (u) => <ProgressBar value={u.avgProgress} showLabel size="sm" className="w-28" label={t("common.progress")} /> },
           { key: "act", header: t("common.actions"), className: "text-end", cell: (u) => (
-            <Button size="sm" variant="secondary" onClick={() => setEnrollFor(u)}><BookPlus className="h-3.5 w-3.5" aria-hidden />{t("st.enroll")}</Button>
+            <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
+              <Button size="icon" variant="secondary" onClick={() => setEnrollFor(u)} aria-label={`${t("st.enroll")}: ${u.name}`} title={t("st.enroll")}><BookPlus className="h-4 w-4" /></Button>
+              <Button variant="ghost" size="icon" onClick={() => setEditing(u)} aria-label={`${t("st.edit")}: ${u.name}`} title={t("st.edit")}><Pencil className="h-4 w-4" /></Button>
+              <Button variant="ghost" size="icon" onClick={() => setResetFor(u)} aria-label={`${t("st.resetPw")}: ${u.name}`} title={t("st.resetPw")}><KeyRound className="h-4 w-4" /></Button>
+              <Button variant="ghost" size="icon" className="text-red-700 hover:bg-red-50" onClick={() => remove(u)} aria-label={`${t("st.delete")}: ${u.name}`} title={t("st.delete")}><Trash2 className="h-4 w-4" /></Button>
+            </div>
           ) },
         ]}
       />
 
       <Dialog open={adding} onClose={() => setAdding(false)} title={t("st.add")} size="lg">
-        {adding && <AddStudentForm onDone={() => setAdding(false)} />}
+        {adding && <StudentForm onDone={() => setAdding(false)} />}
+      </Dialog>
+      <Dialog open={!!editing} onClose={() => setEditing(null)} title={t("st.edit")} description={editing?.name} size="lg">
+        {editing && <StudentForm student={editing} onDone={() => setEditing(null)} />}
+      </Dialog>
+      <Dialog open={!!resetFor} onClose={() => setResetFor(null)} title={t("st.resetPw")} description={resetFor ? `${resetFor.name} — ${resetFor.email}` : undefined}>
+        {resetFor && <ResetPasswordForm userId={resetFor.id} onDone={() => setResetFor(null)} />}
       </Dialog>
       <Dialog open={!!enrollFor} onClose={() => setEnrollFor(null)} title={t("st.enrollTitle")} description={enrollFor?.name}>
         {enrollFor && <EnrollForm userId={enrollFor.id} onDone={() => setEnrollFor(null)} />}

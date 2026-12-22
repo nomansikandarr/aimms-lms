@@ -4,6 +4,7 @@ import * as data from "./seed-data";
 
 /** Every table, children first, so they can be emptied in order. */
 const TABLES = [
+  "login_failures",
   "certificate_counters",
   "certificates",
   "quiz_attempts",

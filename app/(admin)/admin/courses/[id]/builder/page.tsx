@@ -3,17 +3,68 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Layers, Pencil, Plus, Trash2, X } from "lucide-react";
-import { addModule, deleteLesson, deleteModule, getCourseById, getCourses, moveLesson, moveModule, renameModule } from "@/lib/api";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, HelpCircle, Layers, Pencil, Plus, Trash2, X } from "lucide-react";
+import {
+  addModule, ApiError, deleteLesson, deleteModule, deleteQuiz, getCourseById, getCourseQuizzes, getCourses, moveLesson, moveModule, renameModule,
+} from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
-import type { Lesson, Module } from "@/lib/types";
+import type { Lesson, Module, QuizSummary } from "@/lib/types";
 import { minutesLabel } from "@/lib/utils";
 import { Badge, Button, Card, Dialog, Input, LinkButton, PageHeader, Skeleton } from "@/components/ui";
 import { EmptyState } from "@/components/EmptyState";
 import { lessonIcon } from "@/components/LessonRow";
 import { LessonForm } from "@/components/admin/LessonForm";
 import { CourseForm } from "@/components/admin/CourseForm";
+import { QuizForm } from "@/components/admin/QuizForm";
+
+/** The course's quizzes: create, edit and delete them; lessons then pick one. */
+function QuizzesCard({ courseId, data, loading }: { courseId: string; data?: QuizSummary[]; loading: boolean }) {
+  const { t } = useI18n();
+  const [dlg, setDlg] = useState<{ quizId?: string } | null>(null);
+
+  async function remove(id: string) {
+    if (!window.confirm(t("qz.confirmDelete"))) return;
+    try {
+      await deleteQuiz(id);
+      toast.success(t("qz.deleted"));
+    } catch (e) {
+      toast.error(e instanceof ApiError && e.message === "quiz_in_use" ? t("qz.inUseError") : t("common.error"));
+    }
+  }
+
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-line bg-paper/60 px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="font-semibold text-brand-900">{t("qz.title")}</h2>
+          <p className="text-xs text-muted">{t("qz.subtitle")}</p>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => setDlg({})}><Plus className="h-4 w-4" aria-hidden />{t("qz.add")}</Button>
+      </div>
+      <ul className="divide-y divide-line">
+        {loading && <li className="p-4"><Skeleton className="h-8 w-full" /></li>}
+        {data?.length === 0 && <li className="px-4 py-5 text-center text-sm text-muted">{t("qz.none")}</li>}
+        {data?.map((z) => (
+          <li key={z.id} className="flex items-center gap-3 px-4 py-2.5">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gold-50 text-gold-700"><HelpCircle className="h-4 w-4" aria-hidden /></span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-ink">{z.title}</p>
+              <p className="text-xs text-muted">
+                {z.questionCount} {t("qz.questions")} · {z.passPercent}% {t("qz.passMark")} · {t(z.lessonCount ? "qz.inUse" : "qz.unused")}
+              </p>
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => setDlg({ quizId: z.id })} aria-label={`${t("qz.edit")}: ${z.title}`}><Pencil className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" className="text-red-700 hover:bg-red-50" onClick={() => remove(z.id)} aria-label={`${t("qz.delete")}: ${z.title}`}><Trash2 className="h-4 w-4" /></Button>
+          </li>
+        ))}
+      </ul>
+      <Dialog open={!!dlg} onClose={() => setDlg(null)} title={dlg?.quizId ? t("qz.edit") : t("qz.add")} size="lg">
+        {dlg && <QuizForm courseId={courseId} quizId={dlg.quizId} onDone={() => setDlg(null)} />}
+      </Dialog>
+    </Card>
+  );
+}
 
 function ModuleTitle({ courseId, m }: { courseId: string; m: Module }) {
   const { t } = useI18n();
@@ -53,6 +104,7 @@ export default function CourseBuilderPage() {
   const { t } = useI18n();
   const { data: course, loading } = useQuery(() => getCourseById(id), [id]);
   const summaries = useQuery(getCourses, []);
+  const quizzes = useQuery(() => getCourseQuizzes(id), [id]);
   const [newModule, setNewModule] = useState("");
   const [modErr, setModErr] = useState("");
   const [lessonDlg, setLessonDlg] = useState<{ moduleId: string; lesson?: Lesson } | null>(null);
@@ -130,7 +182,7 @@ export default function CourseBuilderPage() {
                       <p className="text-xs text-muted">
                         {t(`lesson.${l.type}`)} · <span>{minutesLabel(l.durationMinutes)}</span>
                         {l.youtubeId && <span className="ms-1.5 font-mono">▶ {l.youtubeId}</span>}
-                        {l.quizId && <span className="ms-1.5 font-mono">{l.quizId}</span>}
+                        {l.quizId && <span className="ms-1.5">· {quizzes.data?.find((z) => z.id === l.quizId)?.title ?? "…"}</span>}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center">
@@ -162,6 +214,8 @@ export default function CourseBuilderPage() {
             <Button type="submit"><Plus className="h-4 w-4" aria-hidden />{t("b.addModule")}</Button>
           </form>
         </Card>
+
+        <QuizzesCard courseId={course.id} data={quizzes.data} loading={quizzes.loading} />
       </div>
 
       <Dialog open={!!lessonDlg} onClose={() => setLessonDlg(null)} title={lessonDlg?.lesson ? t("b.editLesson") : t("b.addLesson")}

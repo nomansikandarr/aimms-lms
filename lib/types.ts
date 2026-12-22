@@ -106,6 +106,16 @@ export interface Quiz {
   questions: Question[];
 }
 
+/** A quiz in the admin list (no questions). */
+export interface QuizSummary {
+  id: string;
+  courseId: string;
+  title: string;
+  passPercent: number;
+  questionCount: number;
+  lessonCount: number; // lessons that use this quiz
+}
+
 /** A quiz as students receive it: no correct answers or explanations (grading is server-side). */
 export interface PublicQuiz extends Omit<Quiz, "questions"> {
   questions: Omit<Question, "correctIndex" | "explanation">[];

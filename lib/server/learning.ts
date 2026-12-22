@@ -187,6 +187,13 @@ export async function certificateFor(user: User, id: string) {
   return toCertRow(r);
 }
 
+/** Revoke a certificate (verification then fails) or restore it. */
+export async function setCertificateStatus(id: string, status: Certificate["status"]): Promise<CertificateRow> {
+  if (!(await one("SELECT id FROM certificates WHERE id = ?", [id]))) throw notFound();
+  await exec("UPDATE certificates SET status = ? WHERE id = ?", [status, id]);
+  return withoutCnic(toCertRow((await one(`${CERT_SQL} WHERE id = ?`, [id]))!));
+}
+
 /** Public check by certificate number, optionally confirming the holder's CNIC. */
 export async function verifyCertificate(number: string, cnic?: string) {
   const r = await one(`${CERT_SQL} WHERE number = ?`, [number.trim().toUpperCase()]);

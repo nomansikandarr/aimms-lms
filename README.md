@@ -2,7 +2,7 @@
 
 Learning management system for **Abaseen Institute of Medical & Modern Sciences, Islamabad**.
 Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · MySQL / MariaDB · lucide-react · sonner. English only.
-Branding (crest, palette, fonts) follows aimms.edu.pk.
+Branding: logo and crest from lms.aimms.edu.pk; palette and fonts follow aimms.edu.pk.
 
 The pages are client components that call Route Handlers under `app/api`; those talk to MySQL.
 Sessions are a signed, httpOnly cookie. Quizzes are graded on the server.
@@ -29,16 +29,18 @@ docker run -d --name aimms-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root \
 (With MySQL 8 and no SSL, also set `DB_ALLOW_PUBLIC_KEY_RETRIEVAL=1` in `.env.local`.)
 
 Open http://localhost:3000 → **Continue as Student** or **Continue as Admin**.
-Every seeded account signs in with password `aimms123` (e.g. `ahmed.raza@gmail.com`, `admin@aimms.edu.pk`).
+Every **demo** account signs in with password `aimms123` (e.g. `ahmed.raza@gmail.com`, `admin@aimms.edu.pk`).
+This password exists only in the demo data: the live database never gets it (see Deploying).
 In development a **Preview as Student / Admin** switcher and a **Reset demo data** button (↺) sit in the top bar.
 
 ### Database commands
 
 | Command | What it does |
 |---|---|
-| `npm run db:migrate` | Creates any missing tables from `db/schema.sql`. Never deletes data. |
+| `npm run db:migrate` | Creates any missing tables from `db/schema.sql` and adds columns introduced later. Never deletes data. Re-run it after pulling changes. |
 | `npm run db:seed` | **Deletes everything** and loads the demo data. Refuses if real (non-demo) users exist; add `-- --force` to override. |
 | `npm run db:admin -- <email> <password> [name]` | Creates an admin account, or resets an existing account's password and makes it admin. |
+| `npm run test:api` | Runs the API checks against a running dev server (`BASE_URL`, default `http://localhost:3000`). **Resets the database to the demo data**: never point it at the live site. |
 
 ## Pages
 
@@ -73,16 +75,18 @@ All under `/api`. Admin routes return 403 for students; student routes return 40
 
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /me`, `POST /auth/demo` (dev/demo only) |
+| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /me`, `POST /me/password`, `POST /auth/demo` (dev/demo only) |
 | Courses (admin) | `GET/POST /courses`, `GET/PATCH/DELETE /courses/{id}`, `POST /courses/{id}/modules` |
 | Builder (admin) | `PATCH/DELETE /modules/{id}`, `POST /modules/{id}/move`, `POST /modules/{id}/lessons`, `PATCH/DELETE /lessons/{id}`, `POST /lessons/{id}/move` |
 | Student | `GET /me/enrollments`, `/me/continue`, `/me/stats`, `/me/progress`, `/me/certificates`, `GET /courses/slug/{slug}`, `POST /me/lessons/{id}/complete`, `POST /me/courses/{id}/last-lesson` |
 | Quizzes | `GET /quizzes` (admin), `GET /quizzes/{id}` (no answers), `POST /quizzes/{id}/attempts` (graded server-side) |
-| Certificates | `GET /certificates` (admin), `GET /certificates/{id}` (owner or admin), `GET /verify?number=&cnic=` (public) |
-| Admin | `GET/POST /admin/students`, `GET/POST /admin/enrollments`, `GET /admin/stats` |
+| Quiz builder (admin) | `GET/POST /admin/quizzes` (`?courseId=`), `GET/PATCH/DELETE /admin/quizzes/{id}` (GET includes the answer key) |
+| Certificates | `GET /certificates` (admin), `GET /certificates/{id}` (owner or admin), `PATCH /certificates/{id}` (admin: revoke/restore), `GET /verify?number=&cnic=` (public) |
+| Admin | `GET/POST /admin/students`, `PATCH/DELETE /admin/students/{id}`, `POST /admin/students/{id}/password`, `GET/POST /admin/enrollments`, `DELETE /admin/enrollments/{id}`, `GET /admin/stats` |
 | Dev | `POST /dev/reset` (dev/demo only) |
 
-Errors are `{ "error": "<code>" }` with a matching HTTP status (e.g. `409 slug_taken`, `409 email_taken`, `409 already_enrolled`).
+Errors are `{ "error": "<code>" }` with a matching HTTP status (e.g. `409 slug_taken`, `409 email_taken`, `409 already_enrolled`,
+`409 quiz_in_use`, `400 wrong_password`, `429 too_many_attempts`).
 
 ## Structure
 
@@ -120,9 +124,24 @@ scripts/
   Quiz lessons can't be ticked off by hand.
 - **Draft courses** are hidden from students, even enrolled ones.
 - Students who aren't enrolled in a course see only its outline (no videos, handouts or quizzes).
+- **Quizzes** are built per course in the course builder (Quizzes section), then attached to a quiz lesson.
+  Editing a quiz replaces its questions; past attempts keep their score and students who passed stay passed.
+  A quiz used by a lesson can't be deleted.
+- **Removing an enrollment** keeps the student's lesson progress, so enrolling them again restores it.
+  **Deleting a student** removes their enrollments, progress and attempts; their certificates stay valid
+  (revoke them on the Certificates page if needed). Editing a student doesn't change certificates already issued.
+- **Passwords.** Anyone can change their own password (key icon next to Sign out); admins can reset a
+  student's password. Either way the user's other sessions are signed out. There is no emailed
+  "forgot password" link: the login page tells students to ask the office, and an admin resets it.
+- **Sign-in limits.** After 5 failed sign-ins for one email, or 30 from one IP address, within 15 minutes,
+  sign-in is refused for the rest of that window (`429`). Note this lets someone who knows a student's email
+  lock that student out for 15 minutes by guessing wrong on purpose.
+- **Accounts are created by admins only**; there is no self sign-up.
 
 ## Notes
 - Sample videos are public-domain Blender films; replace them with AIMMS's unlisted YouTube IDs in the course builder.
 - Course thumbnails default to a branded pattern; paste an image URL in the course form to override.
-- The crest is the official AIMMS crest (`public/aimms-crest.webp`, 88×88), rendered by `components/Logo.tsx`.
+- The logo is the AIMMS LMS wordmark from lms.aimms.edu.pk (`public/aimms-lms-logo.png`, 400×89), and the crest
+  and browser icons are that site's favicon (`public/aimms-lms-crest.png`, `app/icon.png`, `app/apple-icon.png`,
+  `app/favicon.ico`). Both are rendered by `components/Logo.tsx`; on dark backgrounds the wordmark sits on a white panel.
 - Fonts (Plus Jakarta Sans, DM Serif Display, as on aimms.edu.pk) load from Google Fonts at runtime.

@@ -115,7 +115,8 @@ export function LessonForm({
         </Field>
       )}
       {v.type === "quiz" && (
-        <Field label={t("b.lQuiz")} error={errors.quizId} required>
+        <Field label={t("b.lQuiz")} error={errors.quizId} required
+          hint={quizzes.data && !quizzes.data.some((q) => q.courseId === courseId) ? t("b.noQuizzes") : undefined}>
           {({ id, describedBy, invalid }) => (
             <Select id={id} value={v.quizId} onChange={(e) => set("quizId", e.target.value)} aria-describedby={describedBy} invalid={invalid}>
               <option value="">{t("b.selectQuiz")}</option>

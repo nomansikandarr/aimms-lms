@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   city          VARCHAR(80)  NULL,
   role          ENUM('admin','student') NOT NULL DEFAULT 'student',
   password_hash VARCHAR(100) NOT NULL,
+  session_version INT        NOT NULL DEFAULT 0, -- bumped on password change/reset: signs out other sessions
   created_at    DATETIME(3)  NOT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_email (email)
@@ -151,4 +152,15 @@ CREATE TABLE IF NOT EXISTS certificate_counters (
   year        INT NOT NULL,
   last_number INT NOT NULL,
   PRIMARY KEY (year)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Failed sign-ins, to slow down password guessing. `k` is 'email:<address>' or 'ip:<address>'.
+-- Rows older than a day are deleted as new failures come in.
+CREATE TABLE IF NOT EXISTS login_failures (
+  id        BIGINT       NOT NULL AUTO_INCREMENT,
+  k         VARCHAR(200) NOT NULL,
+  failed_at DATETIME(3)  NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_login_failures_k (k, failed_at),
+  KEY ix_login_failures_at (failed_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

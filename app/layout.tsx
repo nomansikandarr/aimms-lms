@@ -5,7 +5,7 @@ import { Providers } from "@/components/providers";
 export const metadata: Metadata = {
   title: { default: "AIMMS Learning Portal", template: "%s · AIMMS" },
   description: "Learning management system of Abaseen Institute of Medical & Modern Sciences, Islamabad.",
-  icons: { icon: "/aimms-crest.webp", apple: "/aimms-crest.webp" },
+  // Tab and home-screen icons come from app/favicon.ico, app/icon.png and app/apple-icon.png (the AIMMS LMS crest).
 };
 
 export const viewport: Viewport = {
