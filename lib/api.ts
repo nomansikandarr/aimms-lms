@@ -92,7 +92,22 @@ const getOrNull = <T>(path: string) =>
 export const login = (email: string, password: string) => http<User>("POST", "/auth/login", { email, password }, { silent: true });
 export const logout = () => http<void>("POST", "/auth/logout", undefined, { silent: true });
 export const getMe = () => getOrNull<User>("/me").catch(() => null);
-/** Change your own password; 400 wrong_password if the current one is wrong. */
+export interface SignupInput {
+  name: string;
+  email: string;
+  phone: string;
+  cnic?: string;
+  city?: string;
+  password: string;
+}
+/** Create a student account and sign in. 409 email_taken, 429 too_many_attempts. */
+export const signup = (input: SignupInput) => http<User>("POST", "/auth/signup", input, { silent: true });
+/** Which sign-in options are configured on the server. */
+export const getProviders = () => get<{ google: boolean }>("/auth/providers").catch(() => ({ google: false }));
+/** Full-page navigation that starts "Sign in with Google". */
+export const GOOGLE_SIGNIN_URL = "/api/auth/google";
+
+/** Change your own password (or set one on a Google-only account: currentPassword is then ignored); 400 wrong_password if the current one is wrong. */
 export const changePassword = (currentPassword: string, newPassword: string) =>
   http<void>("POST", "/me/password", { currentPassword, newPassword }, { silent: true });
 /** Dev / demo mode only. */

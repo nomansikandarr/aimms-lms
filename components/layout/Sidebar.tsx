@@ -124,6 +124,8 @@ export function AppShell({ role, children }: { role: Role; children: React.React
     );
   }
 
+  const pwLabel = user.hasPassword === false ? "pw.set" : "pw.change";
+
   const signOut = async () => {
     await logout();
     router.replace("/login");
@@ -169,7 +171,7 @@ export function AppShell({ role, children }: { role: Role; children: React.React
               <p className="truncate text-sm font-medium text-white">{user.name}</p>
               <p className="truncate text-xs text-brand-100/70">{user.email}</p>
             </div>
-            <button onClick={() => setPwOpen(true)} className="rounded-md p-1.5 text-brand-100/80 hover:bg-white/10 hover:text-white" aria-label={t("pw.change")} title={t("pw.change")}>
+            <button onClick={() => setPwOpen(true)} className="rounded-md p-1.5 text-brand-100/80 hover:bg-white/10 hover:text-white" aria-label={t(pwLabel)} title={t(pwLabel)}>
               <KeyRound className="h-4 w-4" />
             </button>
             <button onClick={signOut} className="rounded-md p-1.5 text-brand-100/80 hover:bg-white/10 hover:text-white" aria-label={t("nav.logout")} title={t("nav.logout")}>
@@ -188,7 +190,7 @@ export function AppShell({ role, children }: { role: Role; children: React.React
         <div className="hidden lg:block" />
         <div className="flex items-center gap-2">
           <RoleSwitcher />
-          <button onClick={() => setPwOpen(true)} className="rounded-lg p-2 text-brand-800 hover:bg-brand-50 lg:hidden" aria-label={t("pw.change")}>
+          <button onClick={() => setPwOpen(true)} className="rounded-lg p-2 text-brand-800 hover:bg-brand-50 lg:hidden" aria-label={t(pwLabel)}>
             <KeyRound className="h-4 w-4" />
           </button>
           <button onClick={signOut} className="rounded-lg p-2 text-brand-800 hover:bg-brand-50 lg:hidden" aria-label={t("nav.logout")}>
@@ -228,7 +230,7 @@ export function AppShell({ role, children }: { role: Role; children: React.React
         })}
       </nav>
 
-      <Dialog open={pwOpen} onClose={() => setPwOpen(false)} title={t("pw.change")} description={user.email}>
+      <Dialog open={pwOpen} onClose={() => setPwOpen(false)} title={t(pwLabel)} description={user.email}>
         {pwOpen && <ChangePasswordForm onDone={() => setPwOpen(false)} />}
       </Dialog>
     </div>

@@ -24,7 +24,9 @@ for (const f of [".env.local", ".env"]) {
 
 /** [table, column, column definition] for columns added to existing tables. Keep in step with db/schema.sql. */
 const ADDED_COLUMNS: [string, string, string][] = [
-  ["users", "session_version", "session_version INT NOT NULL DEFAULT 0 AFTER password_hash"],
+  ["users", "google_sub", "google_sub VARCHAR(64) NULL AFTER password_hash, ADD UNIQUE KEY uq_users_google (google_sub)"],
+  ["users", "email_verified", "email_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER google_sub"],
+  ["users", "session_version", "session_version INT NOT NULL DEFAULT 0 AFTER email_verified"],
 ];
 
 async function main() {

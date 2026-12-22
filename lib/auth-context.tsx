@@ -12,6 +12,9 @@ interface AuthCtx {
   ready: boolean; // false until /api/me has answered (avoids redirect flicker)
   login: (email: string, password: string) => Promise<User>;
   loginAs: (role: Role) => Promise<User>;
+  signup: (input: api.SignupInput) => Promise<User>;
+  /** Re-read the signed-in user (e.g. after setting a password). */
+  refresh: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -48,12 +51,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return u;
   }, []);
 
+  const signup = useCallback(async (input: api.SignupInput) => {
+    const u = await api.signup(input);
+    setUser(u);
+    return u;
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setUser(await api.getMe());
+  }, []);
+
   const logout = useCallback(async () => {
     await api.logout().catch(() => {});
     setUser(null);
   }, []);
 
-  return <Ctx.Provider value={{ user, ready, login, loginAs, logout }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, ready, login, loginAs, signup, refresh, logout }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

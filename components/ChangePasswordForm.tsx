@@ -3,12 +3,18 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, changePassword } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/lib/i18n";
 import { Button, Field, Input } from "./ui";
 
-/** Change your own password (any signed-in user). Other devices are signed out. */
+/**
+ * Change your own password (any signed-in user). Other devices are signed out.
+ * Google-only accounts have no current password: they set one here instead.
+ */
 export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   const { t } = useI18n();
+  const { user, refresh } = useAuth();
+  const setting = user?.hasPassword === false;
   const [v, setV] = useState({ current: "", next: "", confirm: "" });
   const [errors, setErrors] = useState<Partial<Record<keyof typeof v, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -17,7 +23,7 @@ export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
     const e: typeof errors = {};
-    if (!v.current) e.current = t("common.required");
+    if (!setting && !v.current) e.current = t("common.required");
     if (v.next.length < 8) e.next = t("pw.tooShort");
     if (v.confirm !== v.next) e.confirm = t("pw.mismatch");
     setErrors(e);
@@ -25,7 +31,8 @@ export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
     setBusy(true);
     try {
       await changePassword(v.current, v.next);
-      toast.success(t("pw.changed"));
+      toast.success(t(setting ? "pw.setDone" : "pw.changed"));
+      if (setting) await refresh();
       onDone();
     } catch (err) {
       if (err instanceof ApiError && err.message === "wrong_password") setErrors({ current: t("pw.wrong") });
@@ -46,13 +53,13 @@ export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      {field("current", t("pw.current"), "current-password")}
+      {setting ? <p className="text-sm text-muted">{t("pw.setHint")}</p> : field("current", t("pw.current"), "current-password")}
       {field("next", t("pw.new"), "new-password", t("pw.hint"))}
       {field("confirm", t("pw.confirm"), "new-password")}
       <div className="flex justify-end pt-2">
         <Button type="submit" disabled={busy}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          {busy ? t("common.saving") : t("pw.change")}
+          {busy ? t("common.saving") : t(setting ? "pw.set" : "pw.change")}
         </Button>
       </div>
     </form>

@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import type { User } from "@/lib/types";
@@ -25,10 +25,15 @@ export function toUser(r: Row): User {
     city: (r.city as string | null) ?? undefined,
     role: r.role as User["role"],
     createdAt: iso(r.created_at)!,
+    ...(r.has_password === undefined ? {} : { hasPassword: !!Number(r.has_password), hasGoogle: !!Number(r.has_google) }),
   };
 }
 
-const USER_COLS = "id, name, email, phone, cnic, city, role, created_at";
+/** Stored in password_hash for accounts that sign in only with Google. Never matches a password. */
+export const NO_PASSWORD = "!";
+
+const USER_COLS = `id, name, email, phone, cnic, city, role, created_at,
+  (password_hash <> '${NO_PASSWORD}') AS has_password, (google_sub IS NOT NULL) AS has_google`;
 
 export async function findUserById(id: string, db?: Db): Promise<User | null> {
   const r = await one(`SELECT ${USER_COLS} FROM users WHERE id = ?`, [id], db);
@@ -42,9 +47,10 @@ const dummyHash = () => (dummy ??= bcrypt.hash("not-a-real-password", 10));
 export async function verifyLogin(email: string, password: string): Promise<User> {
   const r = await one(`SELECT ${USER_COLS}, password_hash FROM users WHERE email = ?`, [email.trim().toLowerCase()]);
   // Compare against a dummy hash when the email is unknown so timing doesn't reveal which emails exist.
-  const hash = (r?.password_hash as string | undefined) ?? (await dummyHash());
-  const ok = await bcrypt.compare(password, hash);
-  if (!r || !ok) throw new HttpError(401, "invalid_credentials");
+  const stored = r?.password_hash as string | undefined;
+  const usable = !!stored && stored !== NO_PASSWORD;
+  const ok = await bcrypt.compare(password, usable ? stored : await dummyHash());
+  if (!r || !usable || !ok) throw new HttpError(401, "invalid_credentials");
   return toUser(r);
 }
 
@@ -56,10 +62,15 @@ export function newPassword(v: unknown, field = "password"): string {
   return v;
 }
 
-/** Change your own password. Signs out your other sessions and keeps this one. */
+/**
+ * Change your own password, or set one on a Google-only account (no current password needed then).
+ * Signs out your other sessions and keeps this one.
+ */
 export async function changeOwnPassword(user: User, current: unknown, next: unknown) {
   const r = await one("SELECT password_hash FROM users WHERE id = ?", [user.id]);
-  if (!r || typeof current !== "string" || !(await bcrypt.compare(current, String(r.password_hash)))) throw new HttpError(400, "wrong_password");
+  if (!r) throw new HttpError(401, "unauthorized");
+  const hash = String(r.password_hash);
+  if (hash !== NO_PASSWORD && (typeof current !== "string" || !(await bcrypt.compare(current, hash)))) throw new HttpError(400, "wrong_password");
   await setPassword(user.id, newPassword(next, "newPassword"));
   await startSession(user.id);
 }
@@ -68,6 +79,12 @@ export async function changeOwnPassword(user: User, current: unknown, next: unkn
 export async function setPassword(userId: string, password: string) {
   const res = await exec("UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?", [await hashPassword(password), userId]);
   if (!res.affectedRows) throw new HttpError(404, "not_found");
+}
+
+/** The client's IP as the hosting proxy reports it (first X-Forwarded-For entry). Only used for rate limits. */
+export async function clientIp() {
+  const h = await headers();
+  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip")?.trim() || null;
 }
 
 // --------------------------------------------------------- login throttling
@@ -94,6 +111,13 @@ export async function recordLoginFailure(keys: string[]) {
   const now = new Date();
   for (const k of keys) await exec("INSERT INTO login_failures (k, failed_at) VALUES (?, ?)", [k, now]);
   await exec("DELETE FROM login_failures WHERE failed_at < ?", [new Date(now.getTime() - 24 * 60 * 60 * 1000)]);
+}
+
+/** Allow at most `limit` events for `key` in the window (429 too_many_attempts otherwise), and record this one. */
+export async function rateLimit(key: string, limit: number, windowMs: number) {
+  const r = await one<{ n: number }>("SELECT COUNT(*) AS n FROM login_failures WHERE k = ? AND failed_at > ?", [key, new Date(Date.now() - windowMs)]);
+  if (Number(r?.n ?? 0) >= limit) throw new HttpError(429, "too_many_attempts");
+  await recordLoginFailure([key]);
 }
 
 /** A successful sign-in clears that email's failures (not the IP's). */

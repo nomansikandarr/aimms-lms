@@ -12,6 +12,10 @@ export interface User {
   role: Role;
   city?: string;
   createdAt: string;
+  /** Only on the signed-in user (/me, login): false for Google-only accounts. */
+  hasPassword?: boolean;
+  /** Only on the signed-in user: true once linked to a Google account. */
+  hasGoogle?: boolean;
 }
 
 export type CourseStatus = "draft" | "published";

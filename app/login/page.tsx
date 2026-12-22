@@ -8,7 +8,7 @@ import { DEMO_MODE, homeFor, useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/lib/i18n";
 import { EMAIL } from "@/lib/utils";
 import { Button, Field, Input } from "@/components/ui";
-import { Crest, Logo } from "@/components/Logo";
+import { AuthLayout, GoogleSignIn } from "@/components/AuthLayout";
 import type { Role } from "@/lib/types";
 
 export default function LoginPage() {
@@ -24,6 +24,13 @@ export default function LoginPage() {
   useEffect(() => {
     if (ready && user) router.replace(homeFor(user.role));
   }, [ready, user, router]);
+
+  // Google sign-in sends failures back as /login?error=google_…
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    const msg = code === "google_cancelled" ? t("auth.googleCancelled") : code === "google_unverified" ? t("auth.googleUnverified") : code ? t("auth.googleFailed") : "";
+    if (msg) setErrors({ form: msg }); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [t]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -56,33 +63,14 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      {/* Brand panel */}
-      <section className="aimms-pattern relative hidden flex-col justify-between overflow-hidden p-12 text-white lg:flex">
-        <Logo light />
-        <div className="relative max-w-md">
-          <Crest className="mb-8 h-24 w-24" />
-          <p className="text-sm font-medium uppercase tracking-[0.2em] text-gold-400">{t("brand.city")}</p>
-          <h1 className="mt-3 font-serif text-4xl font-semibold leading-tight">{t("brand.full")}</h1>
-          <p className="mt-5 text-brand-100/85">{t("login.tagline")}</p>
-        </div>
-        <div className="h-px w-24 bg-gold-500" />
-      </section>
-
-      {/* Form */}
-      <section className="flex flex-col">
-        <div className="flex items-center justify-between p-4 sm:p-6">
-          <div className="lg:invisible">
-            <Logo />
-          </div>
-        </div>
-        <div className="flex flex-1 items-center justify-center px-4 pb-12 sm:px-6">
-          <div className="w-full max-w-sm">
+    <AuthLayout>
             <p className="text-sm font-medium text-gold-600">{t("login.welcome")}</p>
             <h2 className="mt-1 font-serif text-2xl font-semibold text-brand-900">{t("login.title")}</h2>
             <p className="mt-1 text-sm text-muted">{t("login.subtitle")}</p>
 
-            <form onSubmit={onSubmit} noValidate className="mt-8 space-y-4">
+            <GoogleSignIn />
+
+            <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
               {errors.form && (
                 <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">
                   {errors.form}
@@ -112,6 +100,11 @@ export default function LoginPage() {
               </div>
             </form>
 
+            <p className="mt-6 text-center text-sm text-muted">
+              {t("auth.noAccount")}{" "}
+              <Link href="/signup" className="font-medium text-brand-700 hover:underline">{t("auth.signupLink")}</Link>
+            </p>
+
             {DEMO_MODE && (
             <div className="mt-8">
               <div className="flex items-center gap-3 text-xs font-medium uppercase tracking-wider text-muted">
@@ -137,9 +130,6 @@ export default function LoginPage() {
               <ShieldCheck className="h-4 w-4" aria-hidden />
               {t("login.verifyLink")}
             </Link>
-          </div>
-        </div>
-      </section>
-    </div>
+    </AuthLayout>
   );
 }

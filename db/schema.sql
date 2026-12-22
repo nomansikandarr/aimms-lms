@@ -14,11 +14,14 @@ CREATE TABLE IF NOT EXISTS users (
   cnic          VARCHAR(20)  NULL,
   city          VARCHAR(80)  NULL,
   role          ENUM('admin','student') NOT NULL DEFAULT 'student',
-  password_hash VARCHAR(100) NOT NULL,
+  password_hash VARCHAR(100) NOT NULL,          -- '!' = no password (Google-only account)
+  google_sub    VARCHAR(64)  NULL,              -- Google account id, once signed in with Google
+  email_verified TINYINT(1)  NOT NULL DEFAULT 1, -- 0 for self sign-ups until proven (e.g. by Google)
   session_version INT        NOT NULL DEFAULT 0, -- bumped on password change/reset: signs out other sessions
   created_at    DATETIME(3)  NOT NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_users_email (email)
+  UNIQUE KEY uq_users_email (email),
+  UNIQUE KEY uq_users_google (google_sub)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS courses (
@@ -154,7 +157,7 @@ CREATE TABLE IF NOT EXISTS certificate_counters (
   PRIMARY KEY (year)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Failed sign-ins, to slow down password guessing. `k` is 'email:<address>' or 'ip:<address>'.
+-- Rate-limit events: failed sign-ins ('email:<address>', 'ip:<address>') and sign-ups ('signup:<ip>').
 -- Rows older than a day are deleted as new failures come in.
 CREATE TABLE IF NOT EXISTS login_failures (
   id        BIGINT       NOT NULL AUTO_INCREMENT,

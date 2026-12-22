@@ -77,6 +77,30 @@ async function main() {
   for (let i = 0; i < 4; i++) await ok.login("zainab.akhtar@gmail.com", `wrong-${i}`);
   check("a successful sign-in resets the count", (await ok.login("zainab.akhtar@gmail.com")).status === 200);
 
+  // ------------------------------------------------------------ sign-up
+  console.log("\nSelf sign-up");
+  const newbie = new Client();
+  const su = await newbie.post("/auth/signup", { name: "Sana Malik", email: "Sana.Malik@example.com", phone: "03111234567", password: "sana-password" });
+  check("student signs up and is signed in", su.status === 200 && su.data?.role === "student" && su.data?.email === "sana.malik@example.com", su);
+  const me = await newbie.get("/me");
+  check("/me after sign-up: student with a password", me.data?.id === su.data?.id && me.data?.hasPassword === true && me.data?.hasGoogle === false, me.data);
+  check("new student has no enrollments", Array.isArray((await newbie.get("/me/enrollments")).data) && (await newbie.get("/me/enrollments")).data.length === 0);
+  check("new student cannot reach admin routes → 403", (await newbie.get("/admin/students")).status === 403);
+  check("signs in again with email + password", (await new Client().login("sana.malik@example.com", "sana-password")).status === 200);
+  const dupSignup = await new Client().post("/auth/signup", { name: "Someone", email: "ahmed.raza@gmail.com", phone: "03111234567", password: "whatever-123" });
+  check("sign-up with a taken email → 409 email_taken", dupSignup.status === 409 && dupSignup.data?.error === "email_taken", dupSignup);
+  check("sign-up with a short password → 400", (await new Client().post("/auth/signup", { name: "Some One", email: "a1@example.com", phone: "03111234567", password: "short" })).status === 400);
+  check("sign-up with a bad email → 400", (await new Client().post("/auth/signup", { name: "Some One", email: "not-an-email", phone: "03111234567", password: "long-enough-1" })).status === 400);
+  check("sign-up cannot choose its role", (await new Client().post("/auth/signup", { name: "Sneaky", email: "sneaky@example.com", phone: "03111234567", password: "long-enough-1", role: "admin" })).data?.role === "student");
+  const ipHdr = { "X-Forwarded-For": `203.0.113.${Math.floor(Math.random() * 200) + 1}` };
+  let lastStatus = 0;
+  for (let i = 0; i < 11; i++)
+    lastStatus = (await new Client().req("POST", "/auth/signup", { name: "Bulk User", email: `bulk${i}-${Date.now()}@example.com`, phone: "03111234567", password: "long-enough-1" }, ipHdr)).status;
+  check("11th sign-up from one IP within an hour → 429", lastStatus === 429, lastStatus);
+  const providers = await anon.get("/auth/providers");
+  check("providers endpoint answers", typeof providers.data?.google === "boolean", providers.data);
+  if (!providers.data?.google) check("Google start → 404 while not configured", (await anon.get("/auth/google")).status === 404);
+
   // --------------------------------------------------------- student admin
   console.log("\nStudents");
   const created = await admin.post("/admin/students", { name: "Test Student", email: "test.student@example.com", phone: "03001234567", password: "starting-pw-1" });

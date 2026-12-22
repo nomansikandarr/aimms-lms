@@ -27,7 +27,7 @@ export async function listStudents(): Promise<StudentRow[]> {
 }
 
 /** Profile fields an admin sets for a student (validated). */
-function studentFields(b: Record<string, unknown>) {
+export function studentFields(b: Record<string, unknown>) {
   const email = str(b.email, "email", 190).toLowerCase();
   if (!EMAIL.test(email)) throw new HttpError(400, "invalid_email");
   return {

@@ -46,7 +46,7 @@ In development a **Preview as Student / Admin** switcher and a **Reset demo data
 
 | Public | Student | Admin |
 |---|---|---|
-| `/login` | `/dashboard` | `/admin` |
+| `/login`, `/signup` | `/dashboard` | `/admin` |
 | `/verify` (`?cert=AIMMS-2026-0001`) | `/courses`, `/courses/[slug]` | `/admin/courses` |
 | | `/learn/[courseSlug]/[lessonId]` | `/admin/courses/[id]/builder` |
 | | `/quiz/[quizId]` | `/admin/students` |
@@ -63,6 +63,8 @@ Needs a plan that runs **Node.js apps** (check hPanel for "Node.js" / "Web apps"
    Don't run `db:seed` on the live database.
 3. **Environment variables** (hPanel → Node.js app → environment): `DB_HOST`, `DB_PORT`, `DB_USER`,
    `DB_PASSWORD`, `DB_NAME`, `AUTH_SECRET` (32+ random characters; see `.env.example`), optionally `DB_POOL_SIZE`.
+   For "Continue with Google" also `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_URL`
+   (e.g. `https://lms.aimms.edu.pk`); `.env.example` has the Google Cloud steps. Without them the button is hidden.
    Leave `NEXT_PUBLIC_DEMO` unset: in production it would let anyone sign in as admin and wipe the data.
 4. **Build and start.** Build command `npm run build`, start command `npm start` (Node 20.9+).
    The build produces a self-contained server in `.next/standalone` and copies `public/` and the static assets
@@ -75,7 +77,7 @@ All under `/api`. Admin routes return 403 for students; student routes return 40
 
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /me`, `POST /me/password`, `POST /auth/demo` (dev/demo only) |
+| Auth | `POST /auth/login`, `POST /auth/signup`, `POST /auth/logout`, `GET /auth/providers`, `GET /auth/google` → Google → `GET /auth/google/callback`, `GET /me`, `POST /me/password`, `POST /auth/demo` (dev/demo only) |
 | Courses (admin) | `GET/POST /courses`, `GET/PATCH/DELETE /courses/{id}`, `POST /courses/{id}/modules` |
 | Builder (admin) | `PATCH/DELETE /modules/{id}`, `POST /modules/{id}/move`, `POST /modules/{id}/lessons`, `PATCH/DELETE /lessons/{id}`, `POST /lessons/{id}/move` |
 | Student | `GET /me/enrollments`, `/me/continue`, `/me/stats`, `/me/progress`, `/me/certificates`, `GET /courses/slug/{slug}`, `POST /me/lessons/{id}/complete`, `POST /me/courses/{id}/last-lesson` |
@@ -136,7 +138,14 @@ scripts/
 - **Sign-in limits.** After 5 failed sign-ins for one email, or 30 from one IP address, within 15 minutes,
   sign-in is refused for the rest of that window (`429`). Note this lets someone who knows a student's email
   lock that student out for 15 minutes by guessing wrong on purpose.
-- **Accounts are created by admins only**; there is no self sign-up.
+- **Sign-up.** Students create their own account at `/signup` with email + password, or with Google
+  (when configured). New accounts are students with no enrollments: the office still enrolls them.
+  Sign-ups are limited to 10 per IP address per hour. Admins can still add students themselves.
+- **Google sign-in** signs into the account already linked to that Google account, else the account with
+  the same email (and links it), else creates a new student without a password. Google-only users can
+  set a password later (key icon → Set a password). Emails typed at sign-up aren't verified (no mail is
+  sent), so when a Google user's email matches a self sign-up, the sign-up's password is removed and its
+  sessions ended: whoever chose it may not own that email.
 
 ## Notes
 - Sample videos are public-domain Blender films; replace them with AIMMS's unlisted YouTube IDs in the course builder.
